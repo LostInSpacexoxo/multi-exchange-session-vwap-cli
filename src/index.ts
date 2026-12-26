@@ -21,3 +21,4 @@ export {
   type Exchange,
 } from "./markets.js";
 export * from "./planner.js";
+export { formatPlan, formatReport, type Format } from "./format.js";
