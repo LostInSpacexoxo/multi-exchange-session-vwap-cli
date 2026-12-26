@@ -100,3 +100,86 @@ test("Gate futures contracts are converted to base units", async () => {
   });
   assert.equal(result.samples[0].volume, 2);
 });
+test("short history is identified for ISO anchors", async () => {
+  mock("binance", [row]);
+  const result = await report({
+    symbol,
+    exchanges: ["binance"],
+    now: time + 1000,
+    anchor: new Date(time - 3600000).toISOString(),
+  });
+  assert.deepEqual(result.partial, ["binance"]);
+});
+test("unsupported and malformed responses cannot poison a valid venue", async () => {
+  nock(/https:\/\/.*/)
+    .get(/klines/)
+    .reply(200, [row]);
+  nock(/https:\/\/.*/)
+    .get(/kline/)
+    .reply(200, bybit([[time, 1, 1, 1, 1, -1]]));
+  const result = await report({
+    symbol,
+    exchanges: ["binance", "bybit"],
+    now: time,
+  });
+  assert.deepEqual(result.failed, ["bybit"]);
+  assert.equal(result.venues.length, 1);
+});
+const alternate = {
+  binance: fixtures.binance,
+  bybit: fixtures.bybit,
+  gateio: [
+    [{ t: seconds, o: 98, h: 110, l: 90, c: 100, v: 4000 }],
+    [{ create_time_ms: time, price: 100, size: -4000 }],
+  ],
+  kucoin: [
+    kucoin([[...row.slice(0, 5), 4000, 400]]),
+    kucoin([{ ts: time * 1e6, size: 4000, price: 100 }]),
+  ],
+  kraken: [
+    { candles: [{ ...bar, time, volume: 4 }] },
+    {
+      result: "success",
+      history: [{ ...trade, time: new Date(time).toISOString() }],
+    },
+  ],
+  htx: [
+    fixtures.htx[0],
+    htx([{ data: [{ ts: time, price: 100, amount: 4000, quantity: 4 }] }]),
+  ],
+  okx: [
+    okx([[...row.slice(0, 5), 4000, 4, 400]]),
+    okx([{ ts: time, sz: 4000, px: 100 }]),
+  ],
+  bitget: fixtures.bitget,
+};
+for (const [exchange, responses] of Object.entries(alternate)) {
+  test(exchange + " perpetual candles and trades use base volume", async () => {
+    for (const [i, source] of ["candles", "trades"].entries()) {
+      if (exchange === "gateio") mock(exchange, { quanto_multiplier: "0.001" });
+      if (exchange === "kucoin") mock(exchange, kucoin({ multiplier: 0.001 }));
+      if (exchange === "okx" && i) mock(exchange, okx([{ ctVal: "0.001" }]));
+      mock(exchange, responses[i]);
+      const r = await fetchMarket(exchange, { symbol, market: "perp", source });
+      assert.deepEqual(r.samples, [
+        { time, volume: 4, ...(i ? { price: 100 } : bar) },
+      ]);
+    }
+  });
+}
+test("Hyperliquid spot resolves BTC to a listed UBTC/USDC pair", async () => {
+  mock("hyperliquid", {
+    tokens: [
+      { name: "UBTC", index: 9 },
+      { name: "USDC", index: 0 },
+    ],
+    universe: [{ name: "@42", tokens: [9, 0] }],
+  });
+  mock("hyperliquid", fixtures.hyperliquid[1]);
+  const r = await fetchMarket("hyperliquid", {
+    symbol,
+    market: "spot",
+    source: "trades",
+  });
+  assert.equal(r.symbol, "@42");
+});

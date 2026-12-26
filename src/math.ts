@@ -189,7 +189,8 @@ function select(
   return selected.filter((s) => s.time >= extreme.time);
 }
 export function analyze(series: Series[], options: AnalysisOptions = {}) {
-  const window = period(options);
+  const now = options.now ?? Date.now();
+  const window = period({ ...options, now });
   const excluded: string[] = [];
   const pooled: Sample[] = [];
   let weighted = 0,
@@ -200,7 +201,13 @@ export function analyze(series: Series[], options: AnalysisOptions = {}) {
       excluded.push(info.exchange);
       return [];
     }
-    const stats = calculateVwap(selected, options.bands);
+    // A completed session fixes the benchmark while the latest quote can move.
+    const latest = samples.reduce(
+      (last, s) =>
+        s.time <= now && s.time >= last.time && s.volume > 0 ? s : last,
+      selected[selected.length - 1],
+    );
+    const stats = calculateVwap(selected, options.bands, lastPrice(latest));
     pooled.push(...selected);
     total += stats.volume;
     weighted += stats.volume * stats.current;

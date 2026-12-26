@@ -119,3 +119,23 @@ test("swing uses intrabar extremes and includes anchor bar", () => {
       2,
     );
 });
+test("after the close use the latest observed price with session-only volume", () => {
+  const r = analyze([venue([...data, trade(8, 108, 5), trade(11, 110)])], {
+    now: day + 9 * h,
+    session: "asia",
+  });
+  assert.equal(r.composite.current, 108);
+  assert.equal(r.composite.volume, 4);
+  assert.equal(r.composite.vwap, 103);
+  assert.equal(r.composite.last, day + 2 * h);
+});
+test("band calculations remain stable with large prices and small differences", () => {
+  const r = calculateVwap([trade(1, 1e10), trade(2, 1e10 + 2)]);
+  assert.equal(r.variance, 1);
+  assert.equal(r.vwap, 1e10 + 1);
+  assert.throws(() =>
+    calculateVwap([
+      { time: day, open: 90, high: 80, low: 70, close: 80, volume: 2 },
+    ]),
+  );
+});

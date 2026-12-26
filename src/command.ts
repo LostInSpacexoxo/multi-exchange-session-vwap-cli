@@ -137,6 +137,11 @@ export async function command(
     exchanges: list,
     bands: flags.bands?.split(",").map(number),
   });
+  if (result.partial.length)
+    warn(
+      "History starts after the requested window begins: " +
+        result.partial.join(", "),
+    );
   if (result.failed.length) warn("Unavailable: " + result.failed.join(", "));
   if (result.excluded.length)
     warn("No in-window volume: " + result.excluded.join(", "));

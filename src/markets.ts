@@ -441,5 +441,15 @@ export async function report(
   );
   if (!series.length)
     throw new InputError("No market data from " + failed.join(", "));
-  return { ...analyze(series, query), failed };
+  const result = analyze(series, query);
+  const width =
+    query.source === "trades" ? 1 : intervals[query.interval ?? "15m"] * 60000;
+  const partial = series
+    .filter(
+      (s) =>
+        s.samples[0].time >= result.window.start + width &&
+        !result.excluded.includes(s.exchange),
+    )
+    .map((s) => s.exchange);
+  return { ...result, failed, partial };
 }
