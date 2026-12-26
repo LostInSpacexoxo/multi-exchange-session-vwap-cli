@@ -6,6 +6,8 @@ Ship a strict Node 20+ TypeScript ESM CLI and library for keyless, multi-venue V
 ## Decisions
 - Use the ten requested SDKs directly for candles, trades and signed orders. Preserve their default attribution. Route tests to local mocks. Keep production access disabled during development.
 - Use UTC half-open windows and explicit ISO or period extreme anchors. Weight HLC3 candle prices or individual trades by base volume. Merge observations for the composite and report population dispersion across venue VWAPs. Show coverage and isolate failures.
+- Use the latest bounded snapshot and flag late starts. Keep the latest observed price for comparisons even after the session closes. Evaluate swing anchors separately per venue. Assume USD, USDC and USDT parity for composites and caps.
+- Default to spot except Hyperliquid perpetuals. Offer explicit market selection for reads. Use each venue’s default market for orders.
 - Plan at most three rounded, single-venue limit orders with a combined cap of USD 100. Require explicit live intent, credentials and validated instrument constraints before submission. Never persist credentials or print raw SDK errors.
 
 ## Acceptance criteria
