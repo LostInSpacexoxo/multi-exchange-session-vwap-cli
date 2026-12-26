@@ -54,7 +54,7 @@ export type Query = {
   limit?: number;
   interval?: keyof typeof intervals;
 };
-export const httpOptions = { timeout: 15000, maxRedirects: 0 };
+export const httpOptions = Object.freeze({ timeout: 15000, maxRedirects: 0 });
 export function instrument(
   exchange: Exchange,
   input: string,
