@@ -24,10 +24,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "lint": "prettier --check src test scripts",
+    "lint": "eslint src test scripts && prettier --check src test scripts",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:live": "node scripts/live.mjs",
-    "verify:package": "npm run build && node scripts/verify.mjs"
+    "verify:package": "npm run build && node scripts/verify.mjs",
+    "prepare": "npm run build"
   },
   "dependencies": {
     "@siebly/htx-api": "1.2.1",
@@ -43,9 +44,12 @@
     "okx-api": "3.4.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^20.19.43",
+    "eslint": "^10.17.0",
     "nock": "^13.5.6",
     "prettier": "^3.10.3",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
   }
 }

@@ -47,13 +47,14 @@ const fixtures = {
   bitget: [bitget([row]), bitget([{ ts: time, ...trade }])],
 };
 function mock(exchange, body) {
-  return nock(/https:\/\/.*/)
-    [exchange === "hyperliquid" ? "post" : "get"](/.*/)
-    .reply(function () {
+  const scope = nock(/https:\/\/.*/);
+  return scope[exchange === "hyperliquid" ? "post" : "get"](/.*/).reply(
+    function () {
       for (const key of Object.keys(this.req.headers))
         assert.doesNotMatch(key, /authorization|api[-_]?key|signature/i);
       return [200, body];
-    });
+    },
+  );
 }
 for (const exchange of exchanges) {
   for (const [index, source] of ["candles", "trades"].entries()) {
