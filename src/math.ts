@@ -87,7 +87,7 @@ function validateBands(bands: number[]) {
   )
     throw new InputError("Use distinct bands from 1,2,3");
 }
-function validate(s: Sample) {
+export function validateSample(s: Sample) {
   checkTime(s.time);
   const prices = "price" in s ? [s.price] : [s.open, s.high, s.low, s.close];
   if (
@@ -117,7 +117,7 @@ export function calculateVwap(
     count = 0;
   // Weighted Welford recurrence avoids cancellation near a large mean.
   for (const s of samples) {
-    validate(s);
+    validateSample(s);
     if (!s.volume) continue;
     const price = "price" in s ? s.price : (s.high + s.low + s.close) / 3;
     volume += s.volume;
@@ -176,7 +176,7 @@ function select(
 ) {
   const selected = samples
     .filter((s) => {
-      validate(s);
+      validateSample(s);
       return s.time >= start && s.time < end && s.volume > 0;
     })
     .sort((a, b) => a.time - b.time);

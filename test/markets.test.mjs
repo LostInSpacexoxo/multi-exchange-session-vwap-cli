@@ -1,0 +1,101 @@
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import nock from "nock";
+import { exchanges, fetchMarket, report, instrument } from "../dist/index.js";
+nock.disableNetConnect();
+after(() => nock.cleanAll());
+const symbol = "BTC/USDT";
+const time = Date.UTC(2026, 11, 26);
+const seconds = time / 1000;
+const row = [time, "98", "110", "90", "100", "4"];
+const bar = { open: 98, high: 110, low: 90, close: 100 };
+const trade = { time, price: 100, size: 4 };
+const bybit = (list) => ({ retCode: 0, result: { list } });
+const kucoin = (data) => ({ code: "200000", data });
+const kraken = (data) => ({ error: [], result: { last: 1, XXBTZUSD: data } });
+const htx = (data) => ({ status: "ok", data });
+const bitget = (data) => ({ code: "00000", data });
+const okx = (data) => ({ code: "0", msg: "", data });
+const fixtures = {
+  binance: [[row], [{ ...trade, qty: 4 }]],
+  bybit: [bybit([row]), bybit([trade])],
+  kucoin: [
+    kucoin([[seconds, 98, 100, 110, 90, 4, 400]]),
+    kucoin([{ ...trade, time: time * 1e6 }]),
+  ],
+  gateio: [
+    [[seconds, 400, 100, 110, 90, 98, 4, true]],
+    [{ create_time_ms: time, price: 100, amount: 4 }],
+  ],
+  coinbase: [
+    { candles: [{ ...bar, start: seconds, volume: 4 }] },
+    { trades: [{ ...trade, time: new Date(time).toISOString() }] },
+  ],
+  hyperliquid: [
+    [{ t: time, o: 98, h: 110, l: 90, c: 100, v: 4 }],
+    [{ time, px: 100, sz: 4 }],
+  ],
+  kraken: [
+    kraken([[seconds, 98, 110, 90, 100, 99, 4, 3]]),
+    kraken([[100, 4, seconds]]),
+  ],
+  htx: [
+    htx([{ ...bar, id: seconds, amount: 4, vol: 400 }]),
+    htx([{ data: [{ ts: time, amount: 4, price: 100 }] }]),
+  ],
+  okx: [okx([row]), okx([{ ts: time, px: 100, sz: 4 }])],
+  bitget: [bitget([row]), bitget([{ ts: time, ...trade }])],
+};
+function mock(exchange, body) {
+  return nock(/https:\/\/.*/)
+    [exchange === "hyperliquid" ? "post" : "get"](/.*/)
+    .reply(function () {
+      for (const key of Object.keys(this.req.headers))
+        assert.doesNotMatch(key, /authorization|api[-_]?key|signature/i);
+      return [200, body];
+    });
+}
+for (const exchange of exchanges) {
+  for (const [index, source] of ["candles", "trades"].entries()) {
+    test(exchange + " public " + source, async () => {
+      if (exchange === "hyperliquid" && !index) {
+        for (const body of [
+          [{ universe: [{ name: "BTC", szDecimals: 5 }] }],
+          { tokens: [], universe: [] },
+          [null],
+        ])
+          mock(exchange, body);
+      }
+      const scope = mock(exchange, fixtures[exchange][index]);
+      const result = await fetchMarket(exchange, { symbol, source });
+      assert.deepEqual(result.samples, [
+        { time, volume: 4, ...(index ? { price: 100 } : bar) },
+      ]);
+      scope.done();
+    });
+  }
+}
+test("perp notation, spot-only venues and flagged failures", async () => {
+  assert.equal(instrument("kucoin", symbol, "perp").symbol, "XBTUSDTM");
+  assert.equal(instrument("okx", symbol, "perp").symbol, "BTC-USDT-SWAP");
+  assert.throws(() => instrument("coinbase", symbol, "perp"));
+  mock("binance", [row]);
+  const result = await report({
+    symbol,
+    market: "perp",
+    exchanges: ["binance", "coinbase"],
+    now: time,
+  });
+  assert.deepEqual(result.failed, ["coinbase"]);
+  assert.equal(result.composite.vwap, 100);
+});
+test("Gate futures contracts are converted to base units", async () => {
+  mock("gateio", { quanto_multiplier: "0.001" });
+  mock("gateio", [{ price: 100, size: -2000, create_time_ms: time }]);
+  const result = await fetchMarket("gateio", {
+    symbol,
+    market: "perp",
+    source: "trades",
+  });
+  assert.equal(result.samples[0].volume, 2);
+});
